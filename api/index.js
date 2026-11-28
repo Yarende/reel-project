@@ -24,7 +24,10 @@ function send(res, status, body, cacheSeconds) {
 
 module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, {});
-  const path = decodeURI(new URL(req.url, 'http://x').pathname).replace(/^\/api/, '');
+  // Vercel rewrites every route to this function and passes the original path in __path.
+  const url = new URL(req.url, 'http://x');
+  const raw = url.searchParams.get('__path') || url.pathname.replace(/^\/api(\/index)?/, '') || '/';
+  const path = decodeURIComponent(raw.startsWith('/') ? raw : `/${raw}`);
 
   try {
     if (path === '/' || path === '') {
