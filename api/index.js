@@ -1,0 +1,49 @@
+// HTTP router for the Stremio addon protocol. Works as a Vercel function
+// and as a plain Node server via server.js.
+
+const addon = require('../lib/addon');
+
+function parseExtra(str) {
+  const out = {};
+  if (!str) return out;
+  for (const part of str.split('&')) {
+    const [k, v = ''] = part.split('=');
+    if (k) out[decodeURIComponent(k)] = decodeURIComponent(v);
+  }
+  return out;
+}
+
+function send(res, status, body, cacheSeconds) {
+  res.statusCode = status;
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Headers', '*');
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  if (cacheSeconds) res.setHeader('Cache-Control', `public, max-age=${cacheSeconds}, s-maxage=${cacheSeconds}`);
+  res.end(JSON.stringify(body));
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method === 'OPTIONS') return send(res, 204, {});
+  const path = decodeURI(new URL(req.url, 'http://x').pathname).replace(/^\/api/, '');
+
+  try {
+    if (path === '/' || path === '') {
+      return send(res, 200, { name: addon.manifest.name, install: '/manifest.json' });
+    }
+    if (path === '/manifest.json') return send(res, 200, addon.manifest, 3600);
+
+    // /{resource}/{type}/{id}.json or /{resource}/{type}/{id}/{extra}.json
+    const m = path.match(/^\/(catalog|meta|stream)\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
+    if (!m) return send(res, 404, { error: 'not found' });
+    const [, resource, type, id, extraStr] = m;
+    const extra = parseExtra(extraStr);
+
+    if (resource === 'catalog') return send(res, 200, await addon.catalog(type, id, extra), 1800);
+    if (resource === 'meta') return send(res, 200, await addon.meta(type, id), 86400);
+    if (resource === 'stream') return send(res, 200, await addon.stream(type, id), 21600);
+  } catch (err) {
+    const empty = { catalog: { metas: [] }, meta: { meta: null }, stream: { streams: [] } };
+    const kind = (path.match(/^\/(catalog|meta|stream)\//) || [])[1];
+    return send(res, kind ? 200 : 500, kind ? empty[kind] : { error: String(err.message || err) });
+  }
+};
