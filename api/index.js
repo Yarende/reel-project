@@ -28,6 +28,7 @@ module.exports = async function handler(req, res) {
   const url = new URL(req.url, 'http://x');
   const raw = url.searchParams.get('__path') || url.pathname.replace(/^\/api(\/index)?/, '') || '/';
   const path = decodeURIComponent(raw.startsWith('/') ? raw : `/${raw}`);
+  console.log(`[reel] ${req.method} ${path} ua=${(req.headers && req.headers['user-agent'] || '').slice(0, 80)}`);
 
   try {
     if (path === '/' || path === '') {
@@ -47,6 +48,7 @@ module.exports = async function handler(req, res) {
   } catch (err) {
     const empty = { catalog: { metas: [] }, meta: { meta: null }, stream: { streams: [] } };
     const kind = (path.match(/^\/(catalog|meta|stream)\//) || [])[1];
+    console.log(`[reel] error ${path}: ${err && err.message}`);
     return send(res, kind ? 200 : 500, kind ? empty[kind] : { error: String(err.message || err) });
   }
 };
