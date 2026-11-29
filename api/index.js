@@ -31,11 +31,11 @@ module.exports = async function handler(req, res) {
   const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
   const at = query.indexOf('__path=');
   let raw = at !== -1 ? query.slice(at + 7) : (url.pathname.replace(/^\/api(\/index)?/, '') || '/');
-  // Vercel appends its own copy of the matched path as "&reelpath=..."; drop it.
-  const dup = raw.indexOf('&reelpath=');
-  if (dup !== -1) raw = raw.slice(0, dup);
-  raw = raw.replace(/^\/+/, '/');
-  const path = decodeURIComponent(raw.startsWith('/') ? raw : `/${raw}`);
+  let path = decodeURIComponent(raw);
+  // Vercel appends its own copy of the matched path ("&reelpath=..."); drop it, then tidy slashes.
+  const dup = path.search(/&(reel)?path=/);
+  if (dup !== -1) path = path.slice(0, dup);
+  path = `/${path.replace(/^\/+/, '')}`;
   console.log(`[reel] ${req.method} ${path} ua=${(req.headers && req.headers['user-agent'] || '').slice(0, 80)}`);
 
   try {
