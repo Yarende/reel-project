@@ -44,8 +44,8 @@ module.exports = async function handler(req, res) {
     }
     if (path === '/manifest.json') return send(res, 200, addon.manifest, 3600);
 
-    // /sub/{identifier}/{base64url file name}.vtt: subtitle proxy that converts SRT to WebVTT.
-    const sub = path.match(/^\/sub\/([^/]+)\/([A-Za-z0-9_-]+)\.vtt$/);
+    // /vtt/{identifier}/{base64url file name}.vtt: subtitle proxy that converts SRT to WebVTT.
+    const sub = path.match(/^\/vtt\/([^/]+)\/([A-Za-z0-9_-]+)\.vtt$/);
     if (sub) {
       const vtt = await addon.subtitleFile(sub[1], sub[2]);
       res.statusCode = 200;
