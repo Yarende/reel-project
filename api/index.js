@@ -26,7 +26,11 @@ module.exports = async function handler(req, res) {
   if (req.method === 'OPTIONS') return send(res, 204, {});
   // Vercel rewrites every route to this function and passes the original path in __path.
   const url = new URL(req.url, 'http://x');
-  const raw = url.searchParams.get('__path') || url.pathname.replace(/^\/api(\/index)?/, '') || '/';
+  // Take everything after __path= verbatim: Stremio extras contain '&' (videoHash=..&videoSize=..),
+  // which would otherwise be split off as separate query parameters.
+  const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
+  const at = query.indexOf('__path=');
+  const raw = at !== -1 ? query.slice(at + 7) : (url.pathname.replace(/^\/api(\/index)?/, '') || '/');
   const path = decodeURIComponent(raw.startsWith('/') ? raw : `/${raw}`);
   console.log(`[reel] ${req.method} ${path} ua=${(req.headers && req.headers['user-agent'] || '').slice(0, 80)}`);
 
@@ -36,8 +40,19 @@ module.exports = async function handler(req, res) {
     }
     if (path === '/manifest.json') return send(res, 200, addon.manifest, 3600);
 
+    // /sub/{identifier}/{base64url file name}.vtt: subtitle proxy that converts SRT to WebVTT.
+    const sub = path.match(/^\/sub\/([^/]+)\/([A-Za-z0-9_-]+)\.vtt$/);
+    if (sub) {
+      const vtt = await addon.subtitleFile(sub[1], sub[2]);
+      res.statusCode = 200;
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', 'text/vtt; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=86400, s-maxage=604800');
+      return res.end(vtt);
+    }
+
     // /{resource}/{type}/{id}.json or /{resource}/{type}/{id}/{extra}.json
-    const m = path.match(/^\/(catalog|meta|stream)\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
+    const m = path.match(/^\/(catalog|meta|stream|subtitles)\/([^/]+)\/([^/]+?)(?:\/([^/]+))?\.json$/);
     if (!m) return send(res, 404, { error: 'not found' });
     const [, resource, type, id, extraStr] = m;
     const extra = parseExtra(extraStr);
@@ -45,9 +60,13 @@ module.exports = async function handler(req, res) {
     if (resource === 'catalog') return send(res, 200, await addon.catalog(type, id, extra), 1800);
     if (resource === 'meta') return send(res, 200, await addon.meta(type, id), 86400);
     if (resource === 'stream') return send(res, 200, await addon.stream(type, id), 21600);
+    if (resource === 'subtitles') {
+      const host = (req.headers && (req.headers['x-forwarded-host'] || req.headers.host)) || 'reel-project-beta.vercel.app';
+      return send(res, 200, await addon.subtitles(type, id, `https://${host}`), 21600);
+    }
   } catch (err) {
-    const empty = { catalog: { metas: [] }, meta: { meta: null }, stream: { streams: [] } };
-    const kind = (path.match(/^\/(catalog|meta|stream)\//) || [])[1];
+    const empty = { catalog: { metas: [] }, meta: { meta: null }, stream: { streams: [] }, subtitles: { subtitles: [] } };
+    const kind = (path.match(/^\/(catalog|meta|stream|subtitles)\//) || [])[1];
     console.log(`[reel] error ${path}: ${err && err.message}`);
     return send(res, kind ? 200 : 500, kind ? empty[kind] : { error: String(err.message || err) });
   }
