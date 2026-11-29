@@ -30,7 +30,11 @@ module.exports = async function handler(req, res) {
   // which would otherwise be split off as separate query parameters.
   const query = req.url.includes('?') ? req.url.slice(req.url.indexOf('?') + 1) : '';
   const at = query.indexOf('__path=');
-  const raw = at !== -1 ? query.slice(at + 7) : (url.pathname.replace(/^\/api(\/index)?/, '') || '/');
+  let raw = at !== -1 ? query.slice(at + 7) : (url.pathname.replace(/^\/api(\/index)?/, '') || '/');
+  // Vercel appends its own copy of the matched path as "&reelpath=..."; drop it.
+  const dup = raw.indexOf('&reelpath=');
+  if (dup !== -1) raw = raw.slice(0, dup);
+  raw = raw.replace(/^\/+/, '/');
   const path = decodeURIComponent(raw.startsWith('/') ? raw : `/${raw}`);
   console.log(`[reel] ${req.method} ${path} ua=${(req.headers && req.headers['user-agent'] || '').slice(0, 80)}`);
 
